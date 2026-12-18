@@ -11,83 +11,102 @@ jobs:
   probe:
     runs-on: ubuntu-24.04
     steps:
-      - name: Trace Huawei download API
+      - name: Find lazy-loaded Huawei scripts
         run: |
           set -e
           python3 - <<'PY'
           import re
           import urllib.request
-          from urllib.parse import urljoin
+          from urllib.parse import urljoin, urlparse
           from pathlib import Path
+          from collections import deque
 
           page = "https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos"
           headers = {"User-Agent": "Mozilla/5.0"}
+          host = urlparse(page).netloc
+          seen = set()
+          queue = deque()
+          out = Path("/tmp/huawei-js")
+          out.mkdir(exist_ok=True)
+
+          def add_url(raw, base):
+              raw = raw.strip().strip("'\"")
+              if not raw or raw.startswith(("data:", "javascript:", "#")):
+                  return
+              url = urljoin(base, raw).split("#")[0]
+              p = urlparse(url)
+              if p.scheme in ("http", "https") and p.netloc == host and p.path.endswith(".js"):
+                  if url not in seen:
+                      seen.add(url)
+                      queue.append(url)
+
           req = urllib.request.Request(page, headers=headers)
           html = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
 
-          base = page
-          m = re.search(r'<base[^>]+href=["\']([^"\']+)', html, re.I)
-          if m:
-              base = urljoin(page, m.group(1))
+          for x in re.findall(r'<script[^>]+src=["\']([^"\']+)', html, re.I):
+              add_url(x, page)
+          for x in re.findall(r'<link[^>]+href=["\']([^"\']+)', html, re.I):
+              add_url(x, page)
 
-          out = Path("/tmp/huawei-js")
-          out.mkdir(exist_ok=True)
-          paths = re.findall(r'<script[^>]+src=["\']([^"\']+)', html, re.I)
+          print("INITIAL JS FILES:", len(queue))
+          downloaded = []
 
-          for i, path in enumerate(paths):
-              url = urljoin(base, path)
+          while queue and len(downloaded) < 100:
+              url = queue.popleft()
               try:
                   req = urllib.request.Request(url, headers=headers)
-                  data = urllib.request.urlopen(req, timeout=90).read()
-                  (out / f"{i+1}.js").write_bytes(data)
-                  print(f"FETCHED {i+1}.js: {len(data)} bytes")
-              except Exception as e:
-                  print("FETCH ERROR:", str(e)[:160])
+                  data = urllib.request.urlopen(req, timeout=60).read()
+                  text = data.decode("utf-8", "replace")
+                  name = f"{len(downloaded)+1}.js"
+                  (out / name).write_bytes(data)
+                  downloaded.append((name, url, text))
+                  print("FETCHED", name, len(data), url)
 
-          targets = [
+                  for x in re.findall(r'["\']([^"\']+\.js(?:\?[^"\']*)?)["\']', text):
+                      add_url(x, url)
+
+                  for x in re.findall(r'//# sourceMappingURL=([^\s]+)', text):
+                      if x.endswith(".js"):
+                          add_url(x, url)
+
+              except Exception as e:
+                  print("FETCH ERROR:", url, str(e)[:120])
+
+          print("\nTOTAL JS FILES:", len(downloaded))
+          print("\n========== API USAGE SEARCH ==========")
+
+          terms = [
               "getToolVersionDownloadUrl",
               "getToolVersionList",
               "getLatestToolVersion",
-              "getToolList",
-              "DownloadUrl",
-              "Linux",
-              "LinuxX64",
-              "LinuxArm64",
-              "LinuxX8664"
+              "getToolList"
           ]
 
-          print("\n========== API CALL CONTEXT ==========")
-          for f in sorted(out.glob("*.js")):
-              data = f.read_text(errors="replace")
-              for target in targets[:5]:
+          for name, url, data in downloaded:
+              for term in terms:
                   start = 0
+                  count = 0
                   while True:
-                      pos = data.find(target, start)
-                      if pos < 0:
+                      pos = data.find(term, start)
+                      if pos < 0 or count >= 8:
                           break
-                      left = max(0, pos - 900)
-                      right = min(len(data), pos + 1500)
-                      print(f"\n--- {f.name} | {target} | position {pos} ---")
-                      print(data[left:right])
-                      start = pos + len(target)
+                      left = max(0, pos - 1200)
+                      right = min(len(data), pos + 1800)
+                      snippet = data[left:right]
+                      print(f"\n--- {name} | {term} | {url} ---")
+                      print(snippet)
+                      start = pos + len(term)
+                      count += 1
 
-          print("\n========== LINUX PLATFORM CONTEXT ==========")
-          for f in sorted(out.glob("*.js")):
-              data = f.read_text(errors="replace")
-              for target in targets[5:]:
-                  start = 0
-                  shown = 0
-                  while True:
-                      pos = data.find(target, start)
-                      if pos < 0 or shown >= 5:
-                          break
-                      left = max(0, pos - 350)
-                      right = min(len(data), pos + 650)
-                      print(f"\n--- {f.name} | {target} ---")
-                      print(data[left:right])
-                      start = pos + len(target)
-                      shown += 1
+          print("\n========== API BASE CONFIG SEARCH ==========")
+          for name, url, data in downloaded:
+              for term in ["createCodeServer", "codeServer", "PartnerCommunityService"]:
+                  pos = data.find(term)
+                  if pos >= 0:
+                      print(f"\n--- {name} | {term} ---")
+                      print(data[max(0,pos-700):min(len(data),pos+1200)])
 
           print("\n========== END ==========")
           PY
+
 
