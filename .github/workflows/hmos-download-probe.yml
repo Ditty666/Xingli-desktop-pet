@@ -11,19 +11,34 @@ jobs:
   probe:
     runs-on: ubuntu-24.04
     steps:
-      - name: Inspect Huawei download page
+      - name: Inspect Huawei JavaScript bundles
         run: |
           set -e
-          URL="https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos"
-          curl -L --max-time 60 -sS \
-            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
-            -D /tmp/headers.txt \
-            -o /tmp/page.html \
-            -w "HTTP=%{http_code}\nFINAL_URL=%{url_effective}\nCONTENT_TYPE=%{content_type}\nSIZE=%{size_download}\n" \
-            "$URL"
-          echo "=== HEADERS ==="
-          cat /tmp/headers.txt
-          echo "=== HTML CONTENT ==="
-          cat /tmp/page.html
-          echo "=== LINKS ==="
-          grep -Eoi 'https?[^" <>]+' /tmp/page.html | head -n 80 || true
+          BASE="https://developer.huawei.com"
+          PAGE="$BASE/consumer/cn/download/command-line-tools-for-hmos"
+
+          curl -L -sS --max-time 60 "$PAGE" -o /tmp/page.html
+
+          echo "=== SCRIPT FILES ==="
+          grep -Eo 'src="[^"]+\.js[^"]*"' /tmp/page.html
+
+          mkdir -p /tmp/huawei-js
+          grep -Eo 'src="[^"]+\.js[^"]*"' /tmp/page.html |
+            sed 's/^src="//;s/"$//' |
+            while read -r path; do
+              case "$path" in
+                http*) url="$path" ;;
+                //*) url="https:$path" ;;
+                /*) url="$BASE$path" ;;
+                *) url="$BASE/$path" ;;
+              esac
+              name=$(basename "${path%%\?*}")
+              echo "=== FETCH $name ==="
+              curl -L -sS --max-time 90 "$url" -o "/tmp/huawei-js/$name" || true
+              wc -c "/tmp/huawei-js/$name" || true
+            done
+
+          echo "=== DOWNLOAD RELATED CODE ==="
+          grep -RinoE '.{0,100}(download|command.line.tools|linux\(x86\)|26\.0\.1\.450|fileUrl|downloadUrl).{0,180}' /tmp/huawei-js |
+            head -n 100 || true
+
