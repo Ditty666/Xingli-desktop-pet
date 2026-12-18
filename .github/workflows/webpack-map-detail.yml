@@ -1,0 +1,56 @@
+
+name: Huawei Webpack map detail
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Extract complete chunk map
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          import re
+
+          url = "https://developer.huawei.com/consumer/cn/download/runtime.e0f9ea406d24a72b.js"
+          req = urllib.request.Request(
+              url,
+              headers={"User-Agent": "Mozilla/5.0"}
+          )
+
+          data = urllib.request.urlopen(req, timeout=60).read()
+          text = data.decode("utf-8", "replace")
+
+          print("FILE SIZE:", len(data))
+
+          marker = "e.u="
+          pos = text.find(marker)
+
+          if pos < 0:
+              print("CHUNK MAP NOT FOUND")
+          else:
+              start = pos
+              end = text.find(",e.m=", start)
+
+              if end < 0:
+                  end = min(len(text), start + 20000)
+
+              section = text[start:end]
+              print("\n=== COMPLETE CHUNK MAP ===")
+              print(section)
+
+              print("\n=== DOWNLOAD RELATED NAMES ===")
+              for match in re.finditer(
+                  r'.{0,100}(?:download|tool|version|linux|hmos).{0,150}',
+                  section,
+                  re.I
+              ):
+                  print(match.group(0))
+
+          print("\nINSPECTION COMPLETE")
+          PY
