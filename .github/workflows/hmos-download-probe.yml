@@ -11,18 +11,15 @@ jobs:
   probe:
     runs-on: ubuntu-24.04
     steps:
-      - name: Inspect Huawei JavaScript bundles
+      - name: Search Huawei download API
         run: |
           set -e
+          mkdir -p /tmp/huawei-js
           BASE="https://developer.huawei.com"
           PAGE="$BASE/consumer/cn/download/command-line-tools-for-hmos"
 
           curl -L -sS --max-time 60 "$PAGE" -o /tmp/page.html
 
-          echo "=== SCRIPT FILES ==="
-          grep -Eo 'src="[^"]+\.js[^"]*"' /tmp/page.html
-
-          mkdir -p /tmp/huawei-js
           grep -Eo 'src="[^"]+\.js[^"]*"' /tmp/page.html |
             sed 's/^src="//;s/"$//' |
             while read -r path; do
@@ -33,12 +30,18 @@ jobs:
                 *) url="$BASE/$path" ;;
               esac
               name=$(basename "${path%%\?*}")
-              echo "=== FETCH $name ==="
               curl -L -sS --max-time 90 "$url" -o "/tmp/huawei-js/$name" || true
-              wc -c "/tmp/huawei-js/$name" || true
             done
 
-          echo "=== DOWNLOAD RELATED CODE ==="
-          grep -RinoE '.{0,100}(download|command.line.tools|linux\(x86\)|26\.0\.1\.450|fileUrl|downloadUrl).{0,180}' /tmp/huawei-js |
+          echo "=== FILE SIZES ==="
+          wc -c /tmp/huawei-js/*
+
+          echo "=== API URLS ==="
+          grep -RhoE 'https?[^" ]+|/[^" ]*(api|download)[^" ]*' /tmp/huawei-js |
+            sort -u | head -n 100 || true
+
+          echo "=== VERSION AND DOWNLOAD TERMS ==="
+          grep -RinoE '.{0,100}(26\.0\.1\.450|download|fileId|fileName|fileUrl|downloadUrl|linux|command.line.tools|sha256).{0,160}' /tmp/huawei-js |
             head -n 100 || true
+
 
