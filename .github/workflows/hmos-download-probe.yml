@@ -1,3 +1,4 @@
+
 name: HarmonyOS download probe
 
 on:
@@ -10,7 +11,7 @@ jobs:
   probe:
     runs-on: ubuntu-24.04
     steps:
-      - name: Analyze Huawei download API
+      - name: Trace Huawei download API
         run: |
           set -e
           python3 - <<'PY'
@@ -39,39 +40,54 @@ jobs:
                   req = urllib.request.Request(url, headers=headers)
                   data = urllib.request.urlopen(req, timeout=90).read()
                   (out / f"{i+1}.js").write_bytes(data)
-                  print(f"FETCHED script {i+1}: {len(data)} bytes")
+                  print(f"FETCHED {i+1}.js: {len(data)} bytes")
               except Exception as e:
-                  print("FETCH ERROR:", url, str(e)[:180])
+                  print("FETCH ERROR:", str(e)[:160])
 
-          print("\n=== DOWNLOAD API CANDIDATES ===")
-          patterns = [
-              ("API PATH", re.compile(r'["\']([^"\']{0,100}/(?:api|rest|download|file|software|tool)[^"\']{0,180})["\']', re.I)),
-              ("DOWNLOAD FIELD", re.compile(r'["\']?(downloadUrl|downloadURL|fileUrl|fileURL|fileId|fileName|downloadFile|queryDownload|softwareId|packageId)["\']?\s*[:=]', re.I)),
-              ("HTTP CALL", re.compile(r'(?:axios|fetch|request|httpClient)\s*(?:\.\w+)?\s*\(\s*["\']([^"\']{1,220})', re.I)),
-              ("LINUX LABEL", re.compile(r'.{0,100}(?:Linux|linux|命令行工具|下载地址|下载链接).{0,180}', re.I)),
+          targets = [
+              "getToolVersionDownloadUrl",
+              "getToolVersionList",
+              "getLatestToolVersion",
+              "getToolList",
+              "DownloadUrl",
+              "Linux",
+              "LinuxX64",
+              "LinuxArm64",
+              "LinuxX8664"
           ]
 
-          seen = set()
-          total = 0
+          print("\n========== API CALL CONTEXT ==========")
           for f in sorted(out.glob("*.js")):
               data = f.read_text(errors="replace")
-              for label, pattern in patterns:
-                  for match in pattern.finditer(data):
-                      value = match.group(1) if match.lastindex else match.group(0)
-                      value = re.sub(r'\s+', ' ', value)[:260]
-                      key = (label, value)
-                      if key in seen:
-                          continue
-                      seen.add(key)
-                      print(f"{label} [{f.name}]: {value}")
-                      total += 1
-                      if total >= 180:
+              for target in targets[:5]:
+                  start = 0
+                  while True:
+                      pos = data.find(target, start)
+                      if pos < 0:
                           break
-                  if total >= 180:
-                      break
-              if total >= 180:
-                  break
+                      left = max(0, pos - 900)
+                      right = min(len(data), pos + 1500)
+                      print(f"\n--- {f.name} | {target} | position {pos} ---")
+                      print(data[left:right])
+                      start = pos + len(target)
 
-          print("\nTOTAL UNIQUE CANDIDATES:", total)
-          print("NOTE: candidates are not verified download links.")
+          print("\n========== LINUX PLATFORM CONTEXT ==========")
+          for f in sorted(out.glob("*.js")):
+              data = f.read_text(errors="replace")
+              for target in targets[5:]:
+                  start = 0
+                  shown = 0
+                  while True:
+                      pos = data.find(target, start)
+                      if pos < 0 or shown >= 5:
+                          break
+                      left = max(0, pos - 350)
+                      right = min(len(data), pos + 650)
+                      print(f"\n--- {f.name} | {target} ---")
+                      print(data[left:right])
+                      start = pos + len(target)
+                      shown += 1
+
+          print("\n========== END ==========")
           PY
+
