@@ -1,0 +1,62 @@
+
+name: Huawei download module trace
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Trace download center modules
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          import re
+
+          base = "https://developer.huawei.com/consumer/cn/download/"
+          files = [
+              "main.6ea4464b110d1889.js",
+              "vendor.00c5258386c986dc.js"
+          ]
+
+          for name in files:
+              req = urllib.request.Request(
+                  base + name,
+                  headers={"User-Agent": "Mozilla/5.0"}
+              )
+              data = urllib.request.urlopen(req, timeout=60).read()
+              text = data.decode("utf-8", "replace")
+
+              print("\n===== FILE:", name, "SIZE:", len(data), "=====")
+
+              terms = [
+                  "getToolVersionDownloadUrl",
+                  "getToolVersionList",
+                  "getLatestToolVersion",
+                  "getToolList",
+                  "downloadCenter",
+                  "PartnerCommunityService"
+              ]
+
+              for term in terms:
+                  positions = [m.start() for m in re.finditer(
+                      re.escape(term), text
+                  )]
+                  if positions:
+                      print("\n---", term, "matches:", len(positions), "---")
+                      for pos in positions[:5]:
+                          print(text[max(0,pos-500):pos+1200])
+
+              chunks = sorted(set(re.findall(
+                  r'\.e\((\d+)\)',
+                  text
+              )))
+              print("\n--- LAZY CHUNK IDS ---")
+              print(",".join(chunks[:300]))
+
+          print("\nTRACE COMPLETE")
+          PY
