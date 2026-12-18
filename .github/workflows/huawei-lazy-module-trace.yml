@@ -1,0 +1,65 @@
+
+name: Huawei lazy module trace
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Inspect lazy modules
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          import re
+
+          base = "https://developer.huawei.com/consumer/cn/download/"
+          files = [
+              "common.08f1635681289b7c.js",
+              "3627.180c1804225343d5.js",
+              "4306.af31d9ddf986df2b.js",
+              "6256.1f5aef2e21a96ea6.js"
+          ]
+
+          terms = [
+              "getToolVersionDownloadUrl",
+              "getToolVersionList",
+              "getLatestToolVersion",
+              "getToolList",
+              "Command Line Tools",
+              "toolVersionId",
+              "downloadCenter",
+              "downloadUrl"
+          ]
+
+          for name in files:
+              print("\n===== FILE:", name, "=====")
+              try:
+                  req = urllib.request.Request(
+                      base + name,
+                      headers={"User-Agent": "Mozilla/5.0"}
+                  )
+                  data = urllib.request.urlopen(req, timeout=60).read()
+                  content = data.decode("utf-8", "replace")
+                  print("SIZE:", len(data))
+
+                  for term in terms:
+                      positions = [
+                          m.start() for m in re.finditer(
+                              re.escape(term), content, re.I
+                          )
+                      ]
+                      if positions:
+                          print("\n---", term, "matches:", len(positions), "---")
+                          for pos in positions[:4]:
+                              print(content[max(0, pos-700):pos+1600])
+
+              except Exception as e:
+                  print("FETCH ERROR:", repr(e))
+
+          print("\nTRACE COMPLETE")
+          PY
