@@ -1,5 +1,8 @@
-// Root build script
+
+import { appTasks } from '@ohos/hvigor-ohos-plugin';
+
 export default {
-  system: {},
+  system: appTasks,
   plugins: []
 }
+
