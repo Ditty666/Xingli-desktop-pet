@@ -1,0 +1,27 @@
+
+name: HarmonyOS download probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Inspect Huawei download page
+        run: |
+          echo "=== CHECK HUAWEI PAGE ==="
+          curl -L --max-time 60 -sS \
+            -D /tmp/huawei-headers.txt \
+            -o /tmp/huawei-page.html \
+            "https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos"
+          echo "=== HTTP HEADERS ==="
+          head -n 20 /tmp/huawei-headers.txt
+          echo "=== PAGE SIZE ==="
+          wc -c /tmp/huawei-page.html
+          echo "=== POSSIBLE DOWNLOAD LINKS ==="
+          grep -Eoi 'https?[^" ]+|[^" ]+\.(zip|tar\.gz|7z)' \
+            /tmp/huawei-page.html | head -n 30 || true
