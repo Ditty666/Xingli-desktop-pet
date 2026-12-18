@@ -1,16 +1,5 @@
 {
-  "string": [
-    {
-      "name": "app_name",
-      "value": "星璃"
-    },
-    {
-      "name": "module_desc",
-      "value": "星璃AI桌宠"
-    },
-    {
-      "name": "EntryAbility_desc",
-      "value": "星璃主界面"
-    }
+  "src": [
+    "pages/Index"
   ]
 }
