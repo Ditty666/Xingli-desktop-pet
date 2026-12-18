@@ -13,15 +13,17 @@ jobs:
     steps:
       - name: Inspect Huawei download page
         run: |
-          echo "=== CHECK HUAWEI PAGE ==="
+          set -e
+          URL="https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos"
           curl -L --max-time 60 -sS \
-            -D /tmp/huawei-headers.txt \
-            -o /tmp/huawei-page.html \
-            "https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos"
-          echo "=== HTTP HEADERS ==="
-          head -n 20 /tmp/huawei-headers.txt
-          echo "=== PAGE SIZE ==="
-          wc -c /tmp/huawei-page.html
-          echo "=== POSSIBLE DOWNLOAD LINKS ==="
-          grep -Eoi 'https?[^" ]+|[^" ]+\.(zip|tar\.gz|7z)' \
-            /tmp/huawei-page.html | head -n 30 || true
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+            -D /tmp/headers.txt \
+            -o /tmp/page.html \
+            -w "HTTP=%{http_code}\nFINAL_URL=%{url_effective}\nCONTENT_TYPE=%{content_type}\nSIZE=%{size_download}\n" \
+            "$URL"
+          echo "=== HEADERS ==="
+          cat /tmp/headers.txt
+          echo "=== HTML CONTENT ==="
+          cat /tmp/page.html
+          echo "=== LINKS ==="
+          grep -Eoi 'https?[^" <>]+' /tmp/page.html | head -n 80 || true
