@@ -1,0 +1,25 @@
+
+name: HarmonyOS runner check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check runner resources
+        run: |
+          echo "=== CPU ==="
+          nproc
+          echo "=== MEMORY ==="
+          free -h
+          echo "=== DISK ==="
+          df -h /
+          echo "=== OS ==="
+          cat /etc/os-release
+          echo "=== GLIBC ==="
+          ldd --version | head -n 1
